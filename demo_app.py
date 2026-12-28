@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parent
@@ -281,6 +281,16 @@ def home():
             "qvc_holm_p": float(t.p_nb_t_holm), "tests_passed": int(tests["passed"]), "tests_failed": int(tests["failed"]),
             "tests_recorded": tests["recorded"],
             "sources": [str(p.relative_to(ROOT)).replace("\\", "/") for p in (HOLDOUT_METRICS, QVC_TESTS, TEST_STATUS)]}
+
+
+@app.get("/mhtext-report.html")
+def mhtext_report():
+    return FileResponse(ROOT / "results" / "mhtext" / "results_report_mhtext.html")
+
+
+@app.get("/mhtext-report.pdf")
+def mhtext_report_pdf():
+    return FileResponse(ROOT / "results" / "mhtext" / "results_report_mhtext.pdf")
 
 
 @app.get("/api/{rest:path}")
