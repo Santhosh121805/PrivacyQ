@@ -185,6 +185,71 @@ models, federated simulation, privacy accounting, evaluation and statistics,
 audits, and experiment runners. `src/m10_exp/runner.py` is a legacy
 synthetic-only smoke runner.
 
+## MHText audio/video inference
+
+One classical MHText bundle is currently built: `models/mhtext_4class_logreg.pkl`.
+It uses only the 11,992 four-class rows assigned to the Phase 1 `dev` split.
+No other media inference bundles have been built: 4-class XGBoost, 3-class
+LogReg/XGBoost, and Depression-vs-Suicidal LogReg/XGBoost are unbuilt. Pickles
+under `models/` are gitignored.
+
+The bundle uses 1,159 computable features: frozen whole-post MiniLM pooled
+embeddings (384), per-sentence mean and max embeddings (768 total), and 7
+frozen emotion probabilities. The earlier featurizer added proxies for all 15
+dataset-shipped style/sentiment fields instead of reproducing the dataset
+author's computations: `text_length`, `word_count`, `num_urls`, `num_emojis`,
+`num_special_chars`, `num_excess_punct`, `avg_word_length`, `stopword_ratio`,
+`type_token_ratio`, `polarity`, `subjectivity`, `noun_ratio`, `verb_ratio`,
+`adj_ratio`, and `adv_ratio`. These fields are now excluded from both the
+bundle and live inference features. The nine length/style values had
+hand-written counting/tokenization approximations; polarity and subjectivity
+used a small lexicon heuristic; the four POS ratios were zero-filled.
+
+Model parameters are from the existing 4-class phase-3 experiment, not newly
+tuned: the phase-3 config's LogReg grid contains `C=0.01`, and all 15 existing
+folds selected it. XGBoost's grid contains `max_depth=4` and
+`learning_rate=0.1`, which were selected in all 15 folds; no XGBoost bundle is
+built. The rebuilt LogReg bundle records its 3×5 repeated-stratified-CV
+development macro ROC-AUC of **0.9447 ± 0.0019** (mean ± fold SD; fixed
+parameters, no tuning). This is development cross-validation, not a
+locked-holdout result.
+
+To reproduce the built bundle, first ensure the Phase 1/2 data and feature
+caches exist. The builder uses the development split only, seed `2026`, and
+the already-selected parameters; it does not tune or access holdout features:
+
+```sh
+python scripts/build_mhtext_features.py --config configs/mhtext_phase2.yaml
+python scripts/build_mhtext_inference_model.py --model logreg --task 4class
+python -m src.inference.media_input recording.mp4 --model logreg --task 4class
+python -m src.inference.media_input recording.mp4 --model logreg --task 4class --signals
+```
+
+The accepted media types are WAV, MP3, M4A, FLAC, OGG, MP4, MOV, MKV, AVI and
+WebM. Video is converted with system `ffmpeg` to 16 kHz mono WAV; speech is
+transcribed locally with pinned `faster-whisper`. Add `--save-transcript <path>`
+only when transcript persistence is explicitly intended. This prototype is
+unvalidated for transcribed speech: the MHText models were trained on written
+posts, and spoken-language distribution shift may change their behaviour.
+Fewer than 20 transcript words produce a warning instead of a prediction.
+Output is JSON and always states: "Research prototype. Not a clinical tool."
+
+`--signals` additionally computes local waveform and face-landmark measurements:
+RMS, pitch, transcript word rate, pause ratio, face-frame fraction, normalized
+head motion, detectable blink events per minute, and geometric smile/neutral/
+frown proxy scores. Frames are sampled at up to 5 fps and kept in memory;
+video audio is extracted to a temporary WAV and deleted after processing.
+`mediapipe==0.10.21` and `librosa==0.10.2.post1` are pinned. The fixed notice
+applies to the behavioral signals; the existing text classifier still runs
+only when the transcript has at least 20 words. The face/voice measurements
+are exploratory, uncalibrated proxies; 5 fps can miss brief blinks, and facial
+expression does not establish inner state. No signal is converted to a
+mental-health label or combined into a risk score. Audio-only files return
+null face measurements.
+
+This is a research inference prototype, not a clinical tool. All ASR processing
+is local. Raw media and transcripts are not logged by default.
+
 ## Known stubs and limits
 
 Gradient-inversion auditing is an explicit stub that reports "not implemented". Secure aggregation is

@@ -10,7 +10,8 @@ import pandas as pd
 import pytest
 
 from src.m1_data.mhtext import BLOCKED_COLUMNS
-from src.m3_features.text import mi_ranking, split_sentences
+from src.m3_features.text import MHTextFeaturizer, mi_ranking, split_sentences
+from scripts.build_mhtext_inference_model import feature_matrix
 
 ROOT = Path(__file__).resolve().parents[1]
 FEAT = ROOT / "data/processed/mhtext/features"
@@ -55,3 +56,39 @@ def test_no_blocked_column_was_ranked(view):
     r = pd.read_csv(OUT / f"mi_scores_{view}.csv")
     assert not set(r.column) & BLOCKED_COLUMNS
     assert r.selected_top8.sum() == 8 and (r["rank"] == np.arange(1, len(r) + 1)).all()
+
+
+def test_mhtext_featurizer_matches_exact_bundle_vector(monkeypatch, tmp_path):
+    f = MHTextFeaturizer.__new__(MHTextFeaturizer)
+    f.embedding = object()
+    f.embedding_batch_size = 64
+    f.emotion_tokenizer = object()
+    f.emotion_model = object()
+    f.emotion_max_tokens = 256
+    f.emotion_batch_size = 32
+    f.embedding_dimension = 2
+    f.emotion_names = ["anger", "sadness"]
+
+    pooled = np.asarray([[1.0, 2.0]], dtype=np.float32)
+    mean = np.asarray([[3.0, 4.0]], dtype=np.float32)
+    mx = np.asarray([[5.0, 6.0]], dtype=np.float32)
+    emotion = np.asarray([[0.25, 0.75]], dtype=np.float32)
+    import src.m3_features.text as text_module
+
+    monkeypatch.setattr(text_module, "pooled_embeddings", lambda *a, **k: pooled)
+    monkeypatch.setattr(text_module, "sentence_pooled_embeddings",
+                        lambda *a, **k: (mean, mx, np.asarray([1])))
+    monkeypatch.setattr(text_module, "emotion_probabilities",
+                        lambda *a, **k: emotion)
+
+    features_dir = tmp_path / "features"
+    features_dir.mkdir()
+    np.save(features_dir / "pooled.npy", pooled)
+    np.save(features_dir / "sentence_mean_max.npy", np.concatenate([mean, mx], axis=1))
+    np.save(features_dir / "emotion.npy", emotion)
+    corpus_wide, corpus_columns = feature_matrix(features_dir, np.asarray([0]))
+    actual = f.transform("same post")
+
+    assert actual.shape == (1, 8)
+    assert corpus_columns == f.feature_names()
+    assert np.allclose(actual, corpus_wide)

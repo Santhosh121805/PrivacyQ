@@ -12,7 +12,7 @@ features can be computed once for every row without fitting anything on the data
 from __future__ import annotations
 
 import re
-from typing import Sequence
+from typing import Mapping, Sequence
 
 import numpy as np
 
@@ -93,3 +93,62 @@ def mi_ranking(X: np.ndarray, y: np.ndarray, columns: Sequence[str], labels: Seq
     out["selected_top8"] = out.index < top
     out["rank"] = np.arange(1, len(out) + 1)
     return out[["column", "label", "mutual_information", "selected_top8", "rank"]]
+
+
+class MHTextFeaturizer:
+    """Frozen, reusable MHText feature pipeline for one or more posts."""
+
+    def __init__(self, config: Mapping[str, object] | None = None):
+        import torch
+        from sentence_transformers import SentenceTransformer
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+        embedding = (config or {}).get("embedding", {})
+        emotion = (config or {}).get("emotion", {})
+        self.embedding_model_name = str(embedding.get("model", "sentence-transformers/all-MiniLM-L6-v2"))
+        self.embedding_revision = str(embedding.get("revision", "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"))
+        self.max_tokens = int(embedding.get("max_tokens", 256))
+        self.embedding_batch_size = int(embedding.get("batch_size", 64))
+        self.emotion_model_name = str(emotion.get("model", "j-hartmann/emotion-english-distilroberta-base"))
+        self.emotion_revision = str(emotion.get("revision", "0e1cd914e3d46199ed785853e12b57304e04178b"))
+        self.emotion_max_tokens = int(emotion.get("max_tokens", 256))
+        self.emotion_batch_size = int(emotion.get("batch_size", 32))
+
+        self.embedding = SentenceTransformer(
+            self.embedding_model_name, revision=self.embedding_revision, device="cpu"
+        )
+        self.embedding.max_seq_length = self.max_tokens
+        self.emotion_tokenizer = AutoTokenizer.from_pretrained(
+            self.emotion_model_name, revision=self.emotion_revision
+        )
+        self.emotion_model = AutoModelForSequenceClassification.from_pretrained(
+            self.emotion_model_name, revision=self.emotion_revision
+        ).eval()
+        self.emotion_names = [
+            str(self.emotion_model.config.id2label[i])
+            for i in range(self.emotion_model.config.num_labels)
+        ]
+        self.embedding_dimension = int(self.embedding.get_sentence_embedding_dimension())
+        torch.set_num_threads(max(1, torch.get_num_threads()))
+
+    def feature_names(self) -> list[str]:
+        d = self.embedding_dimension
+        return (
+            [f"emb_pooled_{i:03d}" for i in range(d)]
+            + [f"emb_sent_mean_{i:03d}" for i in range(d)]
+            + [f"emb_sent_max_{i:03d}" for i in range(d)]
+            + [f"emotion_{i}" for i in range(len(self.emotion_names))]
+        )
+
+    def transform(self, texts: str | Sequence[str]) -> np.ndarray:
+        rows = [texts] if isinstance(texts, str) else list(texts)
+        pooled = pooled_embeddings(self.embedding, rows, batch_size=self.embedding_batch_size)
+        mean, mx, _ = sentence_pooled_embeddings(self.embedding, rows)
+        emotion = emotion_probabilities(
+            self.emotion_tokenizer,
+            self.emotion_model,
+            rows,
+            max_tokens=self.emotion_max_tokens,
+            batch_size=self.emotion_batch_size,
+        )
+        return np.concatenate([pooled, mean, mx, emotion], axis=1).astype(np.float32)

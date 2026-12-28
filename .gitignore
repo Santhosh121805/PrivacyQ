@@ -25,6 +25,7 @@ results/mhtext/**
 # report figures and the committed inputs they are drawn from
 !results/mhtext/report_figures/*.png
 !results/mhtext/report_figures/figures.json
+!results/mhtext/results_report_mhtext.pdf
 !results/mhtext/phase2/mi_scores_4class.csv
 !results/mhtext/phase7/pattern_checks/replication_summary.csv
 !results/mhtext/phase7/nsch_reference/nsch_*.csv
@@ -34,6 +35,8 @@ data/*
 data/raw/
 data/processed/
 models/
+samples/
+scratch/
 
 # Architecture demo: generated from results/ (manifest holds one raw hold-out row) — rebuild with scripts/build_demo_manifest.py
 demo/manifest.json
