@@ -45,6 +45,29 @@ python -m src.m10_exp.exp4_federated --config configs/exp4_nsch2024.yaml        
 python -m src.m10_exp.final_report   --config configs/final_report.yaml           # results/RESULTS.md
 ```
 
+### Windows judge-laptop setup
+
+Use a project virtual environment; launching `python demo_app.py` with a different
+system Python is a common cause of `ModuleNotFoundError: No module named 'pennylane'`.
+
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python demo_app.py
+```
+
+If PowerShell blocks activation, run it from Command Prompt instead:
+
+```bat
+.\.venv\Scripts\activate.bat
+python demo_app.py
+```
+
+Verify the environment with `python -c "import pennylane; print(pennylane.__version__)"`
+before starting the demo. Keep using the activated `.venv` terminal for the server.
+
 The `resume:` blocks in the Exp 1/Exp 2 configs reuse rows from interrupted runs; delete
 them to recompute everything from scratch. Update the run directories in
 `configs/exp4_nsch2024.yaml` (`reference_run`) and `configs/final_report.yaml` after re-running.

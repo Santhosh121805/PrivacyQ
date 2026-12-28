@@ -50,6 +50,18 @@ def required_files() -> list[Path]:
 
 def preflight() -> None:
     """Fail loudly, before the demo, on any missing file the trace needs."""
+    try:
+        import pennylane  # noqa: F401
+    except ImportError:
+        raise SystemExit(
+            "PRE-FLIGHT FAILED — PennyLane is not installed in the Python environment running demo_app.py.\n"
+            "Activate the project virtual environment and install requirements:\n"
+            "  py -3.10 -m venv .venv\n"
+            "  .\\.venv\\Scripts\\Activate.ps1\n"
+            "  python -m pip install -r requirements.txt\n"
+            "Then run: python demo_app.py"
+        )
+
     missing = [str(p.relative_to(ROOT)) for p in required_files() if not p.exists()]
     if missing:
         raise SystemExit("PRE-FLIGHT FAILED — missing: " + ", ".join(missing)
